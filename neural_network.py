@@ -29,3 +29,15 @@ class Layer:
                 for neuron in self.neurons
             ]
         )
+
+class DenseLayer:
+    # Initialization
+    def __init__(self, feature_vector_size, num_neurons):
+        self.weights = np.random.randn(
+            feature_vector_size, num_neurons
+        )
+        self.biases = np.zeros(num_neurons)
+    # X is the input matrix where each row contains a feature
+    def forward_prop(self, X):    
+        # Matrix multiplication concisely does the same thing and lot of optimization possible here
+        return X @ self.weights + self.biases 
