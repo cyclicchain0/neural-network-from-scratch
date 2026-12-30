@@ -93,6 +93,9 @@ class DenseLayer:
         self.activation = activation
         self.input_size = feature_vector_size
         self.output_size = num_neurons
+        # Populated on every forward pass and consumed by future backprop code.
+        self.last_inputs: Array | None = None
+        self.last_pre_activation: Array | None = None
 
     def forward_prop(self, inputs: Array) -> Array:
         inputs = np.asarray(inputs, dtype=float)
@@ -104,6 +107,8 @@ class DenseLayer:
             )
 
         pre_activation = inputs @ self.weights + self.biases
+        self.last_inputs = inputs
+        self.last_pre_activation = pre_activation
         return ACTIVATIONS[self.activation](pre_activation)
 
 

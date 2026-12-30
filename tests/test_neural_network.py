@@ -32,9 +32,23 @@ class DenseLayerTests(unittest.TestCase):
 
     def test_forward_pass_shape(self) -> None:
         layer = DenseLayer(3, 2, "softmax", rng=np.random.default_rng(42))
-        output = layer.forward_prop(np.ones((4, 3)))
+        inputs = np.ones((4, 3))
+        output = layer.forward_prop(inputs)
         self.assertEqual(output.shape, (4, 2))
         np.testing.assert_allclose(output.sum(axis=1), np.ones(4))
+        np.testing.assert_array_equal(layer.last_inputs, inputs)
+        self.assertEqual(layer.last_pre_activation.shape, (4, 2))
+
+    def test_forward_pass_replaces_cached_values(self) -> None:
+        layer = DenseLayer(2, 3, rng=np.random.default_rng(42))
+        first_inputs = np.ones((1, 2))
+        second_inputs = np.full((2, 2), 2.0)
+
+        layer.forward_prop(first_inputs)
+        layer.forward_prop(second_inputs)
+
+        np.testing.assert_array_equal(layer.last_inputs, second_inputs)
+        self.assertEqual(layer.last_pre_activation.shape, (2, 3))
 
     def test_rejects_wrong_feature_count(self) -> None:
         layer = DenseLayer(3, 2)

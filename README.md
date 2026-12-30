@@ -65,7 +65,7 @@ tests/test_neural_network.py   Unit tests
 requirements.txt               Pinned runtime dependencies
 ```
 
-## What the current code does
+## What the code does
 
 Each `DenseLayer` stores a weight matrix shaped `(input_features, neurons)`
 and a bias vector shaped `(neurons,)`. Given a batch `X`, it computes
@@ -76,3 +76,7 @@ dimension, so each sample's class probabilities sum to one.
 `LossFunction("mse")` compares predictions and targets by mean squared error.
 It can measure predictions, but it does not provide gradients or update model
 parameters.
+
+Each dense layer also keeps the input batch and pre-activation values from its
+most recent forward pass. These cached arrays will be used when backpropagation
+is added. A later forward pass replaces the previous cache.
