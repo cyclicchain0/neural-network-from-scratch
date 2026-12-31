@@ -38,6 +38,50 @@ class ActivationFunction:
     def linear(values: Array) -> Array:
         return values
 
+    @staticmethod
+    def relu_derivative(pre_activation: Array) -> Array:
+        """Elementwise ReLU derivative; define the derivative at zero as 0."""
+        return (pre_activation > 0.0).astype(float)
+
+    @staticmethod
+    def sigmoid_derivative(pre_activation: Array) -> Array:
+        """Elementwise sigmoid derivative computed from its pre-activation."""
+        output = ActivationFunction.sigmoid(pre_activation)
+        return output * (1.0 - output)
+
+    @staticmethod
+    def softmax_derivative(pre_activation: Array) -> Array:
+        """Return the softmax Jacobian for each row, shape (batch, n, n)."""
+        probabilities = ActivationFunction.softmax(pre_activation)
+        diagonal = np.eye(probabilities.shape[-1]) * probabilities[..., :, None]
+        outer_product = probabilities[..., :, None] * probabilities[..., None, :]
+        return diagonal - outer_product
+
+    @staticmethod
+    def linear_derivative(values: Array) -> Array:
+        return np.ones_like(values, dtype=float)
+
+    @staticmethod
+    def derivative(name: str, pre_activation: Array) -> Array:
+        """Return the derivative for an activation given its pre-activation.
+
+        Elementwise activations return the same shape as the input. Softmax
+        returns one Jacobian matrix per row because its outputs are coupled.
+        """
+        derivatives = {
+            "relu": ActivationFunction.relu_derivative,
+            "sigmoid": ActivationFunction.sigmoid_derivative,
+            "softmax": ActivationFunction.softmax_derivative,
+            "linear": ActivationFunction.linear_derivative,
+        }
+        try:
+            derivative_function = derivatives[name]
+        except KeyError as error:
+            raise ValueError(
+                f"Unknown activation {name!r}; choose from {', '.join(derivatives)}"
+            ) from error
+        return derivative_function(np.asarray(pre_activation, dtype=float))
+
 
 ACTIVATIONS: dict[str, Callable[[Array], Array]] = {
     "relu": ActivationFunction.relu,

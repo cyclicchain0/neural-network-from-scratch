@@ -80,3 +80,8 @@ parameters.
 Each dense layer also keeps the input batch and pre-activation values from its
 most recent forward pass. These cached arrays will be used when backpropagation
 is added. A later forward pass replaces the previous cache.
+
+`ActivationFunction.derivative(name, pre_activation)` provides derivatives
+for ReLU, sigmoid, softmax, and linear. Elementwise activations return an array
+matching the input shape. Softmax returns a Jacobian matrix per sample because
+each probability depends on all logits in that sample.

@@ -23,6 +23,34 @@ class ActivationFunctionTests(unittest.TestCase):
         self.assertTrue(np.isfinite(probabilities).all())
         np.testing.assert_allclose(probabilities.sum(axis=1), [1.0, 1.0])
 
+    def test_elementwise_activation_derivatives(self) -> None:
+        values = np.array([[-1.0, 0.0, 1.0]])
+        np.testing.assert_array_equal(
+            ActivationFunction.derivative("relu", values),
+            [[0.0, 0.0, 1.0]],
+        )
+        expected_sigmoid = ActivationFunction.sigmoid(values) * (
+            1.0 - ActivationFunction.sigmoid(values)
+        )
+        np.testing.assert_allclose(
+            ActivationFunction.derivative("sigmoid", values), expected_sigmoid
+        )
+        np.testing.assert_array_equal(
+            ActivationFunction.derivative("linear", values), np.ones_like(values)
+        )
+
+    def test_softmax_derivative_is_a_jacobian(self) -> None:
+        values = np.array([[0.2, -0.4, 1.1]])
+        jacobian = ActivationFunction.derivative("softmax", values)
+        self.assertEqual(jacobian.shape, (1, 3, 3))
+        probabilities = ActivationFunction.softmax(values)[0]
+        expected = np.diag(probabilities) - np.outer(probabilities, probabilities)
+        np.testing.assert_allclose(jacobian[0], expected)
+
+    def test_unknown_activation_derivative_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            ActivationFunction.derivative("tanh", np.array([0.0]))
+
 
 class DenseLayerTests(unittest.TestCase):
     def test_seeded_initialization_is_reproducible(self) -> None:
