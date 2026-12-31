@@ -83,6 +83,11 @@ class DenseLayerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             layer.forward_prop(np.ones((2, 4)))
 
+    def test_backward_requires_forward_pass(self) -> None:
+        layer = DenseLayer(2, 1)
+        with self.assertRaises(RuntimeError):
+            layer.backward(np.ones((1, 1)))
+
 
 class NetworkAndLossTests(unittest.TestCase):
     def test_network_rejects_incompatible_layers(self) -> None:
@@ -96,6 +101,64 @@ class NetworkAndLossTests(unittest.TestCase):
             LossFunction("mse").forward(np.array([0.0, 1.0]), np.array([0.0, 0.0])),
             0.5,
         )
+
+    def test_mse_gradient(self) -> None:
+        predictions = np.array([[0.2, 0.8], [0.4, 0.6]])
+        targets = np.array([[0.0, 1.0], [1.0, 0.0]])
+        expected = 2.0 * (predictions - targets) / predictions.size
+        np.testing.assert_allclose(
+            LossFunction("mse").backward(predictions, targets), expected
+        )
+
+    def test_network_gradients_match_finite_differences(self) -> None:
+        rng = np.random.default_rng(7)
+        first = DenseLayer(2, 3, "sigmoid", rng=rng)
+        second = DenseLayer(3, 2, "softmax", rng=rng)
+        network = NeuralNetwork()
+        network.add(first)
+        network.add(second)
+        loss = LossFunction("mse")
+        inputs = np.array([[0.2, -0.3], [0.7, 0.4]])
+        targets = np.array([[1.0, 0.0], [0.0, 1.0]])
+
+        predictions = network.forward_prop(inputs)
+        prediction_gradient = loss.backward(predictions, targets)
+        input_gradient = network.backward(prediction_gradient)
+        first_weight_gradient = first.weight_gradients.copy()
+        first_bias_gradient = first.bias_gradients.copy()
+        analytic_weight_gradient = second.weight_gradients.copy()
+        analytic_bias_gradient = second.bias_gradients.copy()
+
+        def numerical_gradient(array: np.ndarray, objective, epsilon: float = 1e-6):
+            result = np.zeros_like(array)
+            for index in np.ndindex(array.shape):
+                original = array[index]
+                array[index] = original + epsilon
+                plus = objective()
+                array[index] = original - epsilon
+                minus = objective()
+                array[index] = original
+                result[index] = (plus - minus) / (2.0 * epsilon)
+            return result
+
+        def objective() -> float:
+            return loss.forward(network.forward_prop(inputs), targets)
+
+        numerical_first_weights = numerical_gradient(first.weights, objective)
+        numerical_first_biases = numerical_gradient(first.biases, objective)
+        numerical_weights = numerical_gradient(second.weights, objective)
+        numerical_biases = numerical_gradient(second.biases, objective)
+        numerical_inputs = numerical_gradient(inputs, objective)
+
+        np.testing.assert_allclose(first_weight_gradient, numerical_first_weights, atol=1e-6)
+        np.testing.assert_allclose(first_bias_gradient, numerical_first_biases, atol=1e-6)
+        np.testing.assert_allclose(analytic_weight_gradient, numerical_weights, atol=1e-6)
+        np.testing.assert_allclose(analytic_bias_gradient, numerical_biases, atol=1e-6)
+        np.testing.assert_allclose(input_gradient, numerical_inputs, atol=1e-6)
+
+    def test_mse_rejects_empty_arrays(self) -> None:
+        with self.assertRaises(ValueError):
+            LossFunction("mse").backward(np.array([]), np.array([]))
 
 
 if __name__ == "__main__":

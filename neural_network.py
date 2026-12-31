@@ -92,7 +92,7 @@ ACTIVATIONS: dict[str, Callable[[Array], Array]] = {
 
 
 class LossFunction:
-    """Loss calculations. A loss is useful for evaluation; training comes later."""
+    """Loss calculations and gradients used by the training loop."""
 
     def __init__(self, loss_type: str = "mse") -> None:
         if loss_type != "mse":
@@ -108,6 +108,19 @@ class LossFunction:
                 f"got {predictions.shape} and {targets.shape}"
             )
         return float(np.mean((predictions - targets) ** 2))
+
+    def backward(self, predictions: Array, targets: Array) -> Array:
+        """Return the gradient of mean squared error with respect to predictions."""
+        predictions = np.asarray(predictions, dtype=float)
+        targets = np.asarray(targets, dtype=float)
+        if predictions.shape != targets.shape:
+            raise ValueError(
+                "predictions and targets must have the same shape; "
+                f"got {predictions.shape} and {targets.shape}"
+            )
+        if predictions.size == 0:
+            raise ValueError("predictions and targets must not be empty")
+        return (2.0 / predictions.size) * (predictions - targets)
 
 
 class DenseLayer:
@@ -140,6 +153,8 @@ class DenseLayer:
         # Populated on every forward pass and consumed by future backprop code.
         self.last_inputs: Array | None = None
         self.last_pre_activation: Array | None = None
+        self.weight_gradients: Array | None = None
+        self.bias_gradients: Array | None = None
 
     def forward_prop(self, inputs: Array) -> Array:
         inputs = np.asarray(inputs, dtype=float)
@@ -155,9 +170,40 @@ class DenseLayer:
         self.last_pre_activation = pre_activation
         return ACTIVATIONS[self.activation](pre_activation)
 
+    def backward(self, output_gradient: Array) -> Array:
+        """Backpropagate a batch gradient and store parameter gradients.
+
+        ``output_gradient`` is dL/dA for this layer's activated output. The
+        returned array is dL/dX for the layer's input batch.
+        """
+        if self.last_inputs is None or self.last_pre_activation is None:
+            raise RuntimeError("forward_prop must run before backward")
+
+        output_gradient = np.asarray(output_gradient, dtype=float)
+        expected_shape = self.last_pre_activation.shape
+        if output_gradient.shape != expected_shape:
+            raise ValueError(
+                f"output_gradient must have shape {expected_shape}, "
+                f"got {output_gradient.shape}"
+            )
+
+        activation_gradient = ActivationFunction.derivative(
+            self.activation, self.last_pre_activation
+        )
+        if self.activation == "softmax":
+            pre_activation_gradient = np.einsum(
+                "bij,bj->bi", activation_gradient, output_gradient
+            )
+        else:
+            pre_activation_gradient = output_gradient * activation_gradient
+
+        self.weight_gradients = self.last_inputs.T @ pre_activation_gradient
+        self.bias_gradients = np.sum(pre_activation_gradient, axis=0)
+        return pre_activation_gradient @ self.weights.T
+
 
 class NeuralNetwork:
-    """A sequential collection of layers, currently supporting forward passes."""
+    """A sequential collection of dense layers with forward and backward passes."""
 
     def __init__(self) -> None:
         self.layers: list[DenseLayer] = []
@@ -177,3 +223,10 @@ class NeuralNetwork:
         for layer in self.layers:
             output = layer.forward_prop(output)
         return output
+
+    def backward(self, output_gradient: Array) -> Array:
+        """Backpropagate a gradient from network output to network input."""
+        gradient = np.asarray(output_gradient, dtype=float)
+        for layer in reversed(self.layers):
+            gradient = layer.backward(gradient)
+        return gradient
