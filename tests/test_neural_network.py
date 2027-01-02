@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from neural_network import ActivationFunction, DenseLayer, LossFunction, NeuralNetwork
+from neural_network import ActivationFunction, DenseLayer, LossFunction, NeuralNetwork, SGD
 
 
 class ActivationFunctionTests(unittest.TestCase):
@@ -159,6 +159,53 @@ class NetworkAndLossTests(unittest.TestCase):
     def test_mse_rejects_empty_arrays(self) -> None:
         with self.assertRaises(ValueError):
             LossFunction("mse").backward(np.array([]), np.array([]))
+
+    def test_sgd_updates_parameters(self) -> None:
+        layer = DenseLayer(1, 1, "linear", rng=np.random.default_rng(3))
+        network = NeuralNetwork()
+        network.add(layer)
+        layer.weight_gradients = np.array([[2.0]])
+        layer.bias_gradients = np.array([3.0])
+        initial_weights = layer.weights.copy()
+        initial_biases = layer.biases.copy()
+
+        SGD(learning_rate=0.1).step(network)
+
+        np.testing.assert_allclose(layer.weights, initial_weights - 0.2)
+        np.testing.assert_allclose(layer.biases, initial_biases - 0.3)
+
+    def test_sgd_requires_gradients(self) -> None:
+        network = NeuralNetwork()
+        network.add(DenseLayer(1, 1, "linear"))
+        with self.assertRaises(RuntimeError):
+            SGD().step(network)
+
+    def test_train_reduces_linear_regression_loss(self) -> None:
+        network = NeuralNetwork()
+        network.add(DenseLayer(1, 1, "linear", rng=np.random.default_rng(11)))
+        inputs = np.array([[0.0], [1.0], [2.0], [3.0]])
+        targets = 2.0 * inputs + 1.0
+
+        losses = network.train(
+            inputs,
+            targets,
+            epochs=300,
+            optimizer=SGD(learning_rate=0.05),
+        )
+
+        self.assertLess(losses[-1], losses[0])
+        self.assertLess(LossFunction().forward(network.forward_prop(inputs), targets), 1e-4)
+
+    def test_train_rejects_invalid_epoch_count(self) -> None:
+        network = NeuralNetwork()
+        network.add(DenseLayer(1, 1, "linear"))
+        with self.assertRaises(ValueError):
+            network.train(
+                np.ones((1, 1)),
+                np.ones((1, 1)),
+                epochs=0,
+                optimizer=SGD(),
+            )
 
 
 if __name__ == "__main__":

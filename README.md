@@ -1,9 +1,8 @@
 # Neural Network from Scratch
 
 A small neural network project built incrementally with Python and NumPy. The
-current implementation supports dense layers, common activation functions, an
-MSE loss calculation, and batched forward propagation. It does not train yet:
-there is no backpropagation or optimizer.
+current implementation supports dense layers, common activation functions,
+MSE loss, backpropagation, and full-batch stochastic gradient descent.
 
 ## Requirements
 
@@ -35,6 +34,12 @@ On Windows PowerShell, activate the environment with:
 python examples/forward_pass.py
 ```
 
+To run a small training example that learns `y = 2x + 1`:
+
+```bash
+python examples/train_regression.py
+```
+
 The example uses `numpy.random.default_rng(42)`, so the weights and output are
 repeatable with the pinned NumPy dependency. Create another generator with a
 chosen seed to reproduce your own model initialization:
@@ -59,8 +64,9 @@ needed.
 ## Project layout
 
 ```text
-neural_network.py              Core model, activations, and MSE loss
+neural_network.py              Core model, activations, MSE, and SGD training
 examples/forward_pass.py       Reproducible forward-pass example
+examples/train_regression.py   Reproducible linear regression training example
 tests/test_neural_network.py   Unit tests
 requirements.txt               Pinned runtime dependencies
 ```
@@ -73,9 +79,11 @@ and a bias vector shaped `(neurons,)`. Given a batch `X`, it computes
 passes each batch through its layers in order. Softmax normalizes the last
 dimension, so each sample's class probabilities sum to one.
 
-`LossFunction("mse")` compares predictions and targets by mean squared error.
-It can measure predictions, but it does not provide gradients or update model
-parameters.
+`LossFunction("mse")` calculates mean squared error and its gradient.
+`NeuralNetwork.train(...)` performs full-batch training: for each epoch it
+computes predictions and loss, backpropagates the loss gradient, and asks the
+provided `SGD` optimizer to update weights and biases. The returned loss list
+contains the loss measured immediately before each epoch's update.
 
 Each dense layer also keeps the input batch and pre-activation values from its
 most recent forward pass. These cached arrays will be used when backpropagation

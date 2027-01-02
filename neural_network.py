@@ -1,8 +1,4 @@
-"""Small, NumPy-based building blocks for a neural network.
-
-This module currently implements inference (the forward pass). Backpropagation
-and parameter updates can be added as separate responsibilities later.
-"""
+"""Small, NumPy-based building blocks for a neural network."""
 
 from __future__ import annotations
 
@@ -202,6 +198,29 @@ class DenseLayer:
         return pre_activation_gradient @ self.weights.T
 
 
+class SGD:
+    """Full-batch stochastic gradient descent parameter updates."""
+
+    def __init__(self, learning_rate: float = 0.01) -> None:
+        if not np.isfinite(learning_rate) or learning_rate <= 0.0:
+            raise ValueError("learning_rate must be a finite positive number")
+        self.learning_rate = float(learning_rate)
+
+    def step(self, network: NeuralNetwork) -> None:
+        """Update all network parameters using gradients from the last pass."""
+        if not network.layers:
+            raise ValueError("cannot update a network with no layers")
+
+        if any(
+            layer.weight_gradients is None or layer.bias_gradients is None
+            for layer in network.layers
+        ):
+            raise RuntimeError("run backward before applying an SGD update")
+        for layer in network.layers:
+            layer.weights -= self.learning_rate * layer.weight_gradients
+            layer.biases -= self.learning_rate * layer.bias_gradients
+
+
 class NeuralNetwork:
     """A sequential collection of dense layers with forward and backward passes."""
 
@@ -230,3 +249,35 @@ class NeuralNetwork:
         for layer in reversed(self.layers):
             gradient = layer.backward(gradient)
         return gradient
+
+    def train(
+        self,
+        inputs: Array,
+        targets: Array,
+        *,
+        epochs: int,
+        optimizer: SGD,
+        loss_function: LossFunction | None = None,
+    ) -> list[float]:
+        """Train on the full input batch and return loss before each update."""
+        if not self.layers:
+            raise ValueError("cannot train a network with no layers")
+        if not isinstance(epochs, int) or epochs <= 0:
+            raise ValueError("epochs must be a positive integer")
+
+        inputs = np.asarray(inputs, dtype=float)
+        targets = np.asarray(targets, dtype=float)
+        if inputs.ndim != 2 or inputs.shape[0] == 0:
+            raise ValueError("inputs must be a non-empty 2D batch")
+        if targets.ndim != 2 or targets.shape[0] != inputs.shape[0]:
+            raise ValueError("targets must be 2D and have the same batch size as inputs")
+
+        loss_function = loss_function or LossFunction("mse")
+        loss_history: list[float] = []
+        for _ in range(epochs):
+            predictions = self.forward_prop(inputs)
+            loss_history.append(loss_function.forward(predictions, targets))
+            output_gradient = loss_function.backward(predictions, targets)
+            self.backward(output_gradient)
+            optimizer.step(self)
+        return loss_history
